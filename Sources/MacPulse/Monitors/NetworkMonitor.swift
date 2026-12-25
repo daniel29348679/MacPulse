@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SystemConfiguration
 
 final class NetworkMonitor {
     struct Sample {
@@ -46,6 +47,64 @@ final class NetworkMonitor {
 
     private static func isExcluded(_ name: String) -> Bool {
         excludedPrefixes.contains { name.hasPrefix($0) }
+    }
+
+    static func localIPAddress() -> String? {
+        var interfaces: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&interfaces) == 0, let interfaces else { return nil }
+        defer { freeifaddrs(interfaces) }
+
+        let primary = primaryInterface(for: "IPv4") ?? primaryInterface(for: "IPv6")
+        let activeFlags = UInt32(IFF_UP | IFF_RUNNING)
+        var best: (address: String, priority: Int)?
+
+        for interface in sequence(first: interfaces, next: { $0.pointee.ifa_next }) {
+            let entry = interface.pointee
+            guard entry.ifa_flags & activeFlags == activeFlags,
+                  let address = entry.ifa_addr else { continue }
+            let name = String(cString: entry.ifa_name)
+            guard !isExcluded(name) else { continue }
+
+            let family = Int32(address.pointee.sa_family)
+            guard family == AF_INET || family == AF_INET6 else { continue }
+            // Prefer the primary interface, then IPv4 on equally preferred interfaces.
+            let priority = (name == primary ? 2 : 0) + (family == AF_INET ? 1 : 0)
+            guard priority > (best?.priority ?? -1) else { continue }
+
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(address, socklen_t(address.pointee.sa_len), &host,
+                              socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(cString: host)
+            guard !ip.contains("%") else { continue }  // Skip scoped IPv6 addresses.
+            best = (ip, priority)
+        }
+        return best?.address
+    }
+
+    private static func primaryInterface(for family: String) -> String? {
+        let key = "State:/Network/Global/\(family)" as CFString
+        let info = SCDynamicStoreCopyValue(nil, key) as? [String: Any]
+        return info?[kSCDynamicStorePropNetPrimaryInterface as String] as? String
+    }
+
+    static func fetchPublicIPAddress(completion: @escaping (String?) -> Void) {
+        let url = URL(string: "https://api64.ipify.org")!
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.httpShouldHandleCookies = false
+
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            var address: String?
+            if error == nil, (response as? HTTPURLResponse)?.statusCode == 200,
+               let data, let body = String(data: data, encoding: .utf8) {
+                let ip = body.trimmingCharacters(in: .whitespacesAndNewlines)
+                var ipv4 = in_addr()
+                var ipv6 = in6_addr()
+                if inet_pton(AF_INET, ip, &ipv4) == 1 || inet_pton(AF_INET6, ip, &ipv6) == 1 {
+                    address = ip
+                }
+            }
+            DispatchQueue.main.async { [address] in completion(address) }
+        }.resume()
     }
 
     /// sockaddr_dl 內 sdl_data（介面名稱起點）的 byte offset。

@@ -22,6 +22,9 @@ final class StatusBarController: NSObject {
     private var timer: Timer?
     private var screenAsleep = false
     private var samplerInFlight = false
+    private var localIPAddress: String?
+    private var lastNetworkAddressLookup: TimeInterval?
+    private var networkAddressLookupInFlight = false
     /// 上一次實際畫到選單列的內容（文字行 + menu bar 高度）。
     /// 內容沒變就不重建 NSImage — 避免閒置時每秒都逼 WindowServer 重繪。
     private var lastRenderedTitleKey: String?
@@ -237,7 +240,33 @@ final class StatusBarController: NSObject {
                                      disk: lastDisk,
                                      temperature: lastTemperature,
                                      power: lastPower)
+            refreshNetworkAddresses()
             refreshProcessList()
+        }
+    }
+
+    private func refreshNetworkAddresses(onOpen: Bool = false) {
+        guard Settings.shared.popoverMetrics.contains(.network),
+              !networkAddressLookupInFlight else { return }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        let lookupDue = lastNetworkAddressLookup.map { now - $0 >= 60 } ?? true
+        guard onOpen || lookupDue else { return }
+
+        let localIP = NetworkMonitor.localIPAddress()
+        let localIPChanged = localIP != localIPAddress
+        if localIPChanged {
+            localIPAddress = localIP
+            popoverController.updateNetworkAddresses(localIP: localIP, publicIP: nil)
+        }
+        guard lookupDue || localIPChanged else { return }
+
+        lastNetworkAddressLookup = now
+        networkAddressLookupInFlight = true
+        NetworkMonitor.fetchPublicIPAddress { [weak self] publicIP in
+            guard let self else { return }
+            self.networkAddressLookupInFlight = false
+            self.popoverController.updateNetworkAddresses(localIP: localIP, publicIP: publicIP)
         }
     }
 
@@ -520,6 +549,7 @@ final class StatusBarController: NSObject {
             popoverController.prepareForDisplay(on: button.window?.screen)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
+            refreshNetworkAddresses(onOpen: true)
             // 第一次打開先抓一次行程，不然要等下一次 tick 才有內容。
             refreshProcessList()
             // 立刻補一次取樣 — temperature / power 在 popover 關閉期間是跳過

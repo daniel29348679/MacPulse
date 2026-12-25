@@ -68,6 +68,7 @@ enum Screenshots {
         let power   = PowerMonitor.Sample(state: .discharging, watts: 12.4, percent: 84)
         popover.update(cpu: cpu, gpu: gpu, memory: memory, network: network,
                        disk: disk, temperature: temp, power: power)
+        popover.updateNetworkAddresses(localIP: "192.168.1.42", publicIP: "2001:0db8:1234:5678:90ab:cdef:1234:5678")
         popover.prepareForDisplay(on: NSScreen.main)
 
         let view = popover.view

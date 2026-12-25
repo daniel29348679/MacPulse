@@ -86,6 +86,8 @@ final class StatsPopoverController: NSViewController {
     // Network
     private let downLabel = StatsPopoverController.makeRateLabel()
     private let upLabel = StatsPopoverController.makeRateLabel()
+    private let publicIPLabel = StatsPopoverController.makeSecondaryLabel(size: 10)
+    private let localIPLabel = StatsPopoverController.makeSecondaryLabel(size: 10)
     private let netSparkline = SparklineView(capacity: 60)
 
     // Disk
@@ -250,7 +252,9 @@ final class StatsPopoverController: NSViewController {
         netRates.orientation = .horizontal
         netRates.distribution = .fillEqually
         netRates.spacing = 10
-        let netSection = stack([netHeader, netRates, netSparkline], spacing: 8)
+        updateNetworkAddresses(localIP: nil, publicIP: nil)
+        let netAddresses = stack([publicIPLabel, localIPLabel], spacing: 2)
+        let netSection = stack([netHeader, netRates, netAddresses, netSparkline], spacing: 8)
         netHeader.widthAnchor.constraint(equalTo: netSection.widthAnchor).isActive = true
         netRates.widthAnchor.constraint(equalTo: netSection.widthAnchor).isActive = true
         netSparkline.widthAnchor.constraint(equalTo: netSection.widthAnchor).isActive = true
@@ -650,6 +654,11 @@ final class StatsPopoverController: NSViewController {
 
     // MARK: - Sample updates
 
+    func updateNetworkAddresses(localIP: String?, publicIP: String?) {
+        publicIPLabel.stringValue = "Public IP \(publicIP ?? "—")"
+        localIPLabel.stringValue = "Local IP \(localIP ?? "—")"
+    }
+
     /// Cheap path: only feeds sparkline buffers so opening the popover later
     /// shows fresh history. Called every tick regardless of popover visibility.
     func appendSamples(cpu: CPUMonitor.Sample?,
@@ -907,9 +916,9 @@ final class StatsPopoverController: NSViewController {
         return label
     }
 
-    private static func makeSecondaryLabel() -> NSTextField {
+    private static func makeSecondaryLabel(size: CGFloat = 10.5) -> NSTextField {
         let label = NSTextField(labelWithString: "")
-        label.font = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+        label.font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular)
         label.textColor = .secondaryLabelColor
         label.lineBreakMode = .byTruncatingTail
         return label
