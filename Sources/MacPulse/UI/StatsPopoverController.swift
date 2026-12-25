@@ -86,8 +86,8 @@ final class StatsPopoverController: NSViewController {
     // Network
     private let downLabel = StatsPopoverController.makeRateLabel()
     private let upLabel = StatsPopoverController.makeRateLabel()
-    private let publicIPLabel = StatsPopoverController.makeSecondaryLabel(size: 10)
-    private let localIPLabel = StatsPopoverController.makeSecondaryLabel(size: 10)
+    private let publicIPLabel = StatsPopoverController.makeSecondaryLabel(size: 9)
+    private let localIPLabel = StatsPopoverController.makeSecondaryLabel(size: 9)
     private let netSparkline = SparklineView(capacity: 60)
 
     // Disk
@@ -247,14 +247,19 @@ final class StatsPopoverController: NSViewController {
 
         let downRow = labelledRow(symbol: "↓", value: downLabel)
         let upRow = labelledRow(symbol: "↑", value: upLabel)
-        let netHeader = headerRow(metric: .network, valueView: nil)
+        updateNetworkAddresses(localIP: nil, publicIP: nil)
+        for label in [publicIPLabel, localIPLabel] {
+            label.lineBreakMode = .byTruncatingMiddle
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        let netAddresses = stack([publicIPLabel, localIPLabel], spacing: 1)
+        netAddresses.alignment = .trailing
+        let netHeader = headerRow(metric: .network, valueView: netAddresses)
         let netRates = NSStackView(views: [downRow, upRow])
         netRates.orientation = .horizontal
         netRates.distribution = .fillEqually
         netRates.spacing = 10
-        updateNetworkAddresses(localIP: nil, publicIP: nil)
-        let netAddresses = stack([publicIPLabel, localIPLabel], spacing: 2)
-        let netSection = stack([netHeader, netRates, netAddresses, netSparkline], spacing: 8)
+        let netSection = stack([netHeader, netRates, netSparkline], spacing: 8)
         netHeader.widthAnchor.constraint(equalTo: netSection.widthAnchor).isActive = true
         netRates.widthAnchor.constraint(equalTo: netSection.widthAnchor).isActive = true
         netSparkline.widthAnchor.constraint(equalTo: netSection.widthAnchor).isActive = true
@@ -656,7 +661,9 @@ final class StatsPopoverController: NSViewController {
 
     func updateNetworkAddresses(localIP: String?, publicIP: String?) {
         publicIPLabel.stringValue = "Public IP \(publicIP ?? "—")"
+        publicIPLabel.toolTip = publicIP
         localIPLabel.stringValue = "Local IP \(localIP ?? "—")"
+        localIPLabel.toolTip = localIP
     }
 
     /// Cheap path: only feeds sparkline buffers so opening the popover later
